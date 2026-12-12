@@ -9,7 +9,7 @@
 | URL / Repository | https://github.com/TaskBeacon/H000029-cambridge-gambling |
 | Short Description | Browser-native preview of the Cambridge Gambling Task aligned to the local Python canonical task. |
 | Created By | TaskBeacon |
-| Date Updated | 2026-03-19 |
+| Date Updated | 2026-12-12 |
 | Modality | Behavior |
 | Language | Chinese |
 | Voice Name | zh-CN-YunyangNeural (voice disabled by default) |
@@ -27,8 +27,8 @@ The browser layer differs only in runtime packaging and deployment. The task rep
 | Step | Description |
 |---|---|
 | 1. Block context | The controller sets the block-level bet order (`ascending` or `descending`) and maintains the current point total. |
-| 2. Trial execution | Each trial samples a box ratio, majority-color side, and token outcome probability from the canonical controller policy. |
-| 3. Block summary | Reports score, quality-of-decision, win rate, mean bet, RTs, timeout counts, and delay-aversion proxy. |
+| 2. Trial execution | The block schedule uses PythonRandom and the PsyFlow block seed to sample a box ratio, majority-color side, and token outcome probability from the canonical controller policy. |
+| 3. Block summary | Reports score, quality-of-decision, win rate, mean bet, RTs, and timeout counts. |
 | 4. Task summary | Final metrics compare ascending versus descending bet behavior. |
 
 ### Trial-Level Flow
@@ -118,7 +118,6 @@ The browser layer differs only in runtime packaging and deployment. The task rep
 
 Participants completed an explicit-risk gambling paradigm in which probabilities were represented by visible red/blue box ratios (total = 10). On each trial, participants first selected the color judged most likely to hide a token, then selected a stake as a percentage of current points.
 
-The browser preview preserves the same bet-order context (`ascending` vs `descending`) and the same CGT summary logic as the canonical Python task. Differences are limited to the web runtime shell and the shared-runner deployment path.
+Five options appear simultaneously. The order contrast is descriptive and cannot isolate waiting time. The mean stake and order contrast use voluntary choices only. A missing group yields an undefined contrast. A timed-out bet has an empty key, a null `chosen_bet_percent` and an applied `bet_percent` equal to the last displayed option. Win rate covers settled wagers including automatic bets. Half points round to the nearest even integer, with a minimum one-point stake when the balance is positive. Zero points remain zero.
 
-All phases are instrumented with phase-level triggers and trial context metadata, enabling synchronized behavioral analyses across browser preview, QA, and simulation modes.
-
+Use `subject_id`, `run_mode` and `schedule_seed` to distinguish demo exports and reproduce the schedule. Only the 72 gambling trials enter reduced data. Browser markers represent software events. No hardware timing has been validated.

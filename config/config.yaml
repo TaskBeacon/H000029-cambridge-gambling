@@ -70,7 +70,7 @@ stimuli:
   instruction_text:
     type: text
     text: |
-      剑桥赌博任务（Preview）
+      剑桥赌博任务
 
       每轮会显示 10 个红蓝方块（比例不同），黄色球随机藏在其中一个方块下。
       第一步：判断球更可能在哪种颜色下。
@@ -114,7 +114,7 @@ stimuli:
 
   ratio_text:
     type: text
-    text: "本轮比例：红 {red_boxes} : 蓝 {blue_boxes}（{ratio_label}）"
+    text: "本轮比例：红 {red_boxes} : 蓝 {blue_boxes}"
     color: [0.9, 0.9, 0.9]
     height: 28
     wrapWidth: 980
@@ -144,7 +144,7 @@ stimuli:
     color: [0.96, 0.92, 0.62]
     height: 32
     wrapWidth: 1000
-    pos: [0, 115]
+    pos: [0, 55]
     font: SimHei
 
   bet_key_hint:
@@ -171,7 +171,7 @@ stimuli:
       你选择了：{chosen_color_cn}
       实际位置：{token_color_cn}
       下注比例：{bet_percent}%（{bet_amount} 分）
-      本轮变化：{net_change:+d} 分
+      本轮变化：{net_change_signed} 分
       当前分数：{points_after}
     color: white
     height: 30
@@ -186,7 +186,7 @@ stimuli:
       你选择了：{chosen_color_cn}
       实际位置：{token_color_cn}
       自动下注：{bet_percent}%（{bet_amount} 分）
-      本轮变化：{net_change:+d} 分
+      本轮变化：{net_change_signed} 分
       当前分数：{points_after}
     color: [1.0, 0.88, 0.62]
     height: 28
@@ -212,15 +212,14 @@ stimuli:
       第 {block_num}/{total_blocks} 组完成
 
       当前分数：{points_end}
-      本组净变化：{block_net:+d}
+      本组净变化：{block_net_signed}
       多数颜色选择率：{quality_rate:.1%}
       胜率：{win_rate:.1%}
-      平均下注比例：{mean_bet_pct:.1f}%
+      平均自主下注比例：{mean_bet_pct:.1f}%
       颜色选择反应时：{mean_color_rt_ms:.0f} ms
       下注反应时：{mean_bet_rt_ms:.0f} ms
       颜色超时次数：{color_timeout_count}
       下注超时次数：{bet_timeout_count}
-      延迟厌恶指标（降序-升序）：{delay_aversion:+.1f}
 
       按空格键继续。
     color: white
@@ -236,13 +235,13 @@ stimuli:
 
       总试次数：{total_trials}
       最终分数：{points_end}
-      全程净变化：{net_total:+d}
+      全程净变化：{net_total_signed}
       多数颜色选择率：{quality_rate:.1%}
       胜率：{win_rate:.1%}
-      平均下注比例：{mean_bet_pct:.1f}%
-      升序平均下注：{ascending_mean_bet:.1f}%
-      降序平均下注：{descending_mean_bet:.1f}%
-      延迟厌恶指标（降序-升序）：{delay_aversion:+.1f}
+      平均自主下注比例：{mean_bet_pct:.1f}%
+      升序平均自主下注：{ascending_mean_bet:.1f}%
+      降序平均自主下注：{descending_mean_bet:.1f}%
+      自主下注差值（降序减升序，百分点）：{delay_aversion_signed}
       颜色选择反应时：{mean_color_rt_ms:.0f} ms
       下注反应时：{mean_bet_rt_ms:.0f} ms
       颜色超时次数：{color_timeout_count}
@@ -294,5 +293,4 @@ controller:
   block_order:
     - ascending
     - descending
-  random_seed: null
   enable_logging: true

@@ -1,4 +1,5 @@
 import {
+  resolve_deadline,
   set_trial_context,
   type StimBank,
   type StimSpec,
@@ -113,7 +114,6 @@ function drawBetOptions(
   legend: string;
   key_to_percent: Record<string, number>;
   active_keys: string[];
-  fallback_key: string;
   fallback_percent: number;
 } {
   const positions = betPositions();
@@ -140,7 +140,6 @@ function drawBetOptions(
     legend: legendParts.join(" / "),
     key_to_percent: map,
     active_keys: activeKeys.map((key) => normalizeKey(key)),
-    fallback_key: normalizeKey(activeKeys[activeKeys.length - 1]),
     fallback_percent: Math.round(activeBets[activeBets.length - 1])
   };
 }
@@ -154,7 +153,6 @@ function computeOutcome(
     red_key: string;
     blue_key: string;
     key_to_percent: Record<string, number>;
-    fallback_key: string;
     fallback_percent: number;
   }
 ): TrialOutcome {
@@ -165,7 +163,6 @@ function computeOutcome(
     red_key: redKey,
     blue_key: blueKey,
     key_to_percent: keyToPercent,
-    fallback_key: fallbackKey,
     fallback_percent: fallbackPercent
   } = args;
   const colorResponseKey = normalizeKey(
@@ -203,7 +200,7 @@ function computeOutcome(
     snapshot.units.bet_choice?.bet_response_key ?? snapshot.units.bet_choice?.response
   );
   const betTimedOut = keyToPercent[betResponseRaw] == null;
-  const betResponseKey = betTimedOut ? fallbackKey : betResponseRaw;
+  const betResponseKey = betTimedOut ? "" : betResponseRaw;
   const betPercent = betTimedOut ? fallbackPercent : Math.round(keyToPercent[betResponseRaw]);
   const won = chosenColor === tokenColor;
   const outcome = controller.apply_bet_outcome({
@@ -246,15 +243,14 @@ export function run_trial(
     settings: TaskSettings;
     stimBank: StimBank;
     controller: Controller;
+    spec: TrialSpec;
     block_id: string;
     block_idx: number;
   }
 ): TrialBuilder {
   const { settings, stimBank, controller, block_id, block_idx } = context;
   const conditionName = normalizeKey(condition) || "gambling";
-  const spec = controller.build_trial({
-    block_idx
-  });
+  const { spec } = context;
 
   const triggerMap = (settings.triggers ?? {}) as Record<string, unknown>;
   const redKey = normalizeKey(settings.red_key ?? "f");
@@ -296,7 +292,7 @@ export function run_trial(
   set_trial_context(fixation, {
     trial_id: trial.trial_id,
     phase: "fixation",
-    deadline_s: fixationDuration,
+    deadline_s: resolve_deadline(fixationDuration),
     valid_keys: [],
     block_id,
     condition_id: conditionName,
@@ -310,7 +306,7 @@ export function run_trial(
     },
     stim_id: "fixation"
   });
-  fixation.show({ duration: fixationDuration }).to_dict();
+  fixation.show({ onset_trigger: Number(triggerMap.fixation_onset), duration: fixationDuration }).to_dict();
 
   const colorChoice = trial
     .unit("color_choice")
@@ -357,7 +353,7 @@ export function run_trial(
     .captureResponse({
       keys: colorKeys,
       correct_keys: colorKeys,
-      duration: colorDeadline,
+      onset_trigger: Number(triggerMap.choice_onset), duration: colorDeadline,
       response_trigger: {
         [redKey]: Number(triggerMap.choice_red ?? 31),
         [blueKey]: Number(triggerMap.choice_blue ?? 32)
@@ -372,8 +368,8 @@ export function run_trial(
         return key !== redKey && key !== blueKey;
       },
       color_rt_s: (snapshot: TrialSnapshot) => {
-        const rt = Number(snapshot.units.color_choice?.rt);
-        return Number.isFinite(rt) ? rt : null;
+        const rt = snapshot.units.color_choice?.rt;
+        return typeof rt === "number" && Number.isFinite(rt) && rt >= 0 ? rt : null;
       },
       chosen_color: (snapshot: TrialSnapshot) => {
         const key = normalizeKey(snapshot.units.color_choice?.response);
@@ -457,8 +453,7 @@ export function run_trial(
   betChoice
     .captureResponse({
       keys: betOptionView.active_keys,
-      correct_keys: betOptionView.active_keys,
-      duration: betDeadline,
+      onset_trigger: Number(triggerMap.bet_onset), duration: betDeadline,
       response_trigger: betResponseTrigger,
       timeout_trigger: Number(triggerMap.bet_timeout ?? 46)
     })
@@ -476,8 +471,8 @@ export function run_trial(
           : betOptionView.key_to_percent[key];
       },
       bet_rt_s: (snapshot: TrialSnapshot) => {
-        const rt = Number(snapshot.units.bet_choice?.rt);
-        return Number.isFinite(rt) ? rt : null;
+        const rt = snapshot.units.bet_choice?.rt;
+        return typeof rt === "number" && Number.isFinite(rt) && rt >= 0 ? rt : null;
       }
     })
     .to_dict();
@@ -509,7 +504,6 @@ export function run_trial(
           red_key: redKey,
           blue_key: blueKey,
           key_to_percent: betOptionView.key_to_percent,
-          fallback_key: betOptionView.fallback_key,
           fallback_percent: betOptionView.fallback_percent
         })
     });
@@ -549,7 +543,7 @@ export function run_trial(
     stim_id: "feedback"
   });
   feedback
-    .show({ duration: feedbackDuration })
+    .show({ onset_trigger: Number(triggerMap.feedback_onset), duration: feedbackDuration })
     .set_state({
       chosen_color: (snapshot: TrialSnapshot) => getOutcome(snapshot)?.chosen_color ?? "none",
       chosen_color_cn: (snapshot: TrialSnapshot) => getOutcome(snapshot)?.chosen_color_cn ?? "none",
@@ -572,7 +566,7 @@ export function run_trial(
   set_trial_context(iti, {
     trial_id: trial.trial_id,
     phase: "iti",
-    deadline_s: itiDuration,
+    deadline_s: resolve_deadline(itiDuration),
     valid_keys: [],
     block_id,
     condition_id: conditionName,
@@ -582,15 +576,15 @@ export function run_trial(
     },
     stim_id: "fixation"
   });
-  iti.show({ duration: itiDuration }).to_dict();
+  iti.show({ onset_trigger: Number(triggerMap.iti_onset), duration: itiDuration }).to_dict();
 
   trial.finalize((snapshot, _runtime, helpers) => {
     const outcome = getOutcome(snapshot);
     const chosenColor = outcome?.chosen_color ?? "none";
     const choseMajority =
       chosenColor === "none" ? null : chosenColor === spec.majority_color;
-    const colorRt = snapshot.units.color_choice?.color_rt_s ?? null;
-    const betRt = snapshot.units.bet_choice?.bet_rt_s ?? null;
+    const colorRt = outcome?.color_timed_out ? null : snapshot.units.color_choice?.color_rt_s ?? null;
+    const betRt = outcome?.bet_timed_out ? null : snapshot.units.bet_choice?.bet_rt_s ?? null;
     const betPercent = outcome?.bet_percent ?? null;
     const colorTimedOut = outcome?.color_timed_out ?? true;
     const betTimedOut = outcome?.bet_timed_out ?? false;
@@ -618,6 +612,7 @@ export function run_trial(
     helpers.setTrialState("chose_majority", choseMajority);
     helpers.setTrialState("bet_response_key", outcome?.bet_response_key ?? "");
     helpers.setTrialState("bet_percent", betPercent);
+    helpers.setTrialState("chosen_bet_percent", betTimedOut ? null : betPercent);
     helpers.setTrialState("bet_timed_out", betTimedOut);
     helpers.setTrialState("bet_rt", colorTimedOut ? null : betRt);
     helpers.setTrialState("bet_rt_s", colorTimedOut ? null : betRt);
@@ -629,6 +624,7 @@ export function run_trial(
     helpers.setTrialState("feedback_auto_bet", outcome?.feedback_auto_bet ?? false);
     helpers.setTrialState("feedback_type", outcome?.feedback_type ?? "feedback_color_timeout");
 
+    if (controller.block_idx !== block_idx) controller.start_block(block_idx);
     controller.record_trial({
       order: spec.order,
       ratio_label: spec.ratio_label,

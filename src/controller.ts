@@ -1,3 +1,5 @@
+import type { PythonRandom } from "psyflow-web";
+
 export const COLOR_RED = "red";
 export const COLOR_BLUE = "blue";
 export const ORDER_ASCENDING = "ascending";
@@ -32,16 +34,6 @@ export interface BetOutcome {
   bet_amount: number;
   delta: number;
   points_after: number;
-}
-
-function makeSeededRandom(seed: number): () => number {
-  let value = seed >>> 0;
-  return () => {
-    value = (value + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(value ^ (value >>> 15), 1 | value);
-    t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
 }
 
 function toNumber(value: unknown, fallback: number): number {
@@ -146,8 +138,6 @@ export class Controller {
   readonly box_ratios: Array<[number, number]>;
   readonly bet_options: number[];
   readonly block_order: BetOrder[];
-  readonly random_seed: number | null;
-  private readonly rng: () => number;
   current_points: number;
   block_idx: number;
   trial_count_total: number;
@@ -158,7 +148,6 @@ export class Controller {
     box_ratios?: unknown;
     bet_options?: unknown;
     block_order?: unknown;
-    random_seed?: number | null;
     enable_logging?: boolean;
   }) {
     this.initial_points = Math.max(1, toInt(args.initial_points, 100));
@@ -166,11 +155,6 @@ export class Controller {
     this.box_ratios = normalizeRatios(args.box_ratios);
     this.bet_options = normalizeBetOptions(args.bet_options);
     this.block_order = normalizeBlockOrder(args.block_order);
-    this.random_seed =
-      args.random_seed == null || Number.isNaN(Number(args.random_seed))
-        ? null
-        : toInt(args.random_seed, 0);
-    this.rng = makeSeededRandom(this.random_seed ?? Math.floor(Date.now() % 2147483647));
     this.current_points = this.initial_points;
     this.block_idx = -1;
     this.trial_count_total = 0;
@@ -184,7 +168,6 @@ export class Controller {
       box_ratios: cfg.box_ratios,
       bet_options: cfg.bet_options,
       block_order: cfg.block_order,
-      random_seed: cfg.random_seed == null ? null : toInt(cfg.random_seed, 0),
       enable_logging: Boolean(cfg.enable_logging ?? true)
     });
   }
@@ -199,31 +182,13 @@ export class Controller {
     return this.block_order[idx % this.block_order.length] ?? ORDER_ASCENDING;
   }
 
-  next_trial_id(): number {
-    return this.trial_count_total + 1;
-  }
-
-  private sample_ratio(): [number, number] {
-    const index = Math.floor(this.rng() * this.box_ratios.length);
-    return this.box_ratios[index] ?? [9, 1];
-  }
-
-  private sample_majority_color(): ColorToken {
-    return this.rng() < 0.5 ? COLOR_RED : COLOR_BLUE;
-  }
-
-  private sample_token_color(red_boxes: number, blue_boxes: number): ColorToken {
-    const pRed = red_boxes / Math.max(1, red_boxes + blue_boxes);
-    return this.rng() < pRed ? COLOR_RED : COLOR_BLUE;
-  }
-
-  build_trial(args: { block_idx?: number } = {}): TrialSpec {
-    const order = this.current_order(args.block_idx);
-    const [major, minor] = this.sample_ratio();
-    const majority_color = this.sample_majority_color();
+  build_trial(blockIndex: number, rng: PythonRandom): TrialSpec {
+    const order = this.current_order(blockIndex);
+    const [major, minor] = this.box_ratios[rng.randBelow(this.box_ratios.length)];
+    const majority_color = rng.random() < 0.5 ? COLOR_RED : COLOR_BLUE;
     const red_boxes = majority_color === COLOR_RED ? major : minor;
     const blue_boxes = majority_color === COLOR_RED ? minor : major;
-    const token_color = this.sample_token_color(red_boxes, blue_boxes);
+    const token_color = rng.random() < red_boxes / 10 ? COLOR_RED : COLOR_BLUE;
     const minority_color = majority_color === COLOR_RED ? COLOR_BLUE : COLOR_RED;
     const ratio_label = `${major}:${minor}`;
     const bet_options =
@@ -237,14 +202,17 @@ export class Controller {
       minority_color,
       token_color,
       bet_options,
-      red_left: this.rng() < 0.5
+      red_left: rng.random() < 0.5
     };
   }
 
   apply_bet_outcome(args: { bet_percent: number; won: boolean }): BetOutcome {
     const points_before = Math.max(0, Math.round(this.current_points));
     const pct = clamp(Math.round(args.bet_percent), 1, 95);
-    let bet_amount = Math.round(points_before * (pct / 100));
+    // Match Python round() for exact half-point stakes.
+    const stake = points_before * (pct / 100);
+    const floor = Math.floor(stake);
+    let bet_amount = stake - floor === 0.5 && floor % 2 === 0 ? floor : Math.round(stake);
     if (points_before > 0 && bet_amount <= 0) {
       bet_amount = 1;
     }
